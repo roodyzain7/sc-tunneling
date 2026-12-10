@@ -4,6 +4,12 @@ Script Bash lengkap untuk mengelola akun SSH, VMess, VLESS, dan Trojan di satu V
 Linux, memakai **Xray-core resmi**. Semua lewat menu terminal — tidak perlu panel
 web. Untuk administrasi server sendiri (legal), bukan backdoor.
 
+> **Bot Telegram (folder `bot/`):** bot remote-control KHUSUS ADMIN, tanpa saldo,
+> tanpa QRIS, tanpa PPOB — bukan bot jualan. Admin saja yang bisa pakai
+> (chat lain diabaikan total). Menu: Buat Akun, List Akun, Perpanjang, Hapus
+> Akun, Link Akun (SSH/VLESS/VMess/Trojan). Password SSH dibuat acak otomatis.
+> Lihat `bot/README.md` untuk cara pasang.
+
 > **SlowDNS:** server SlowDNS standalone (binary baru, khusus HTTP Custom)
 > dibundel di repo sebagai base64 (`fodder/slowdns/slowdns.b64.part00-01`,
 > SHA-256 `4a455c89…`). Fungsi `setup_slowdns` mengunduh kedua bagian dari
