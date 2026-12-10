@@ -119,7 +119,7 @@ if command -v vps-manager >/dev/null 2>&1; then
         warn "vps-manager ada tapi --check gagal. Pastikan menu 1 selesai dan Xray jalan (vps-manager --check)."
     fi
 else
-    warn "vps-manager TIDAK ditemukan di PATH. Bot tidak bisa buatkan akun sampai vps-manager terpasang (install dari repo roodyzain7/vps-manager, lalu menu 1 dengan domain). Bot tetap jalan tapi semua perintah akun akan gagal."
+    warn "vps-manager TIDAK ditemukan di PATH. Bot tidak bisa buatkan akun sampai vps-manager terpasang (install dari repo roodyzain7/sc-tunneling, lalu menu 1 dengan domain). Bot tetap jalan tapi semua perintah akun akan gagal."
 fi
 
 # --- systemd -----------------------------------------------------------

@@ -35,7 +35,7 @@ web. Untuk administrasi server sendiri (legal), bukan backdoor.
 Di VPS sebagai root:
 
 ```bash
-curl -fsSL -o vps-manager.sh <https://raw.githubusercontent.com/roodyzain7/sc-tunneling/main/vps-manager.sh>
+curl -fsSL -o vps-manager.sh https://raw.githubusercontent.com/roodyzain7/sc-tunneling/main/vps-manager.sh
 chmod +x vps-manager.sh
 bash vps-manager.sh
 ```
