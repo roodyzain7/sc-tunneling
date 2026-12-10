@@ -18,6 +18,21 @@ web. Untuk administrasi server sendiri (legal), bukan backdoor.
 > → VLESS TCP 10086, VMess TCP 10087, Trojan TCP 10088; mux mendeteksi
 > protokol otomatis).
 > Tidak lagi build dnstt-server dari source (diganti 9 Des 2026).
+>
+> **SlowDNS 1FTunnel (baru, 10 Des 2026):** akun yang sama bisa connect di
+> aplikasi 1FTunnel, yang pakai dnstt khusus (bukan SlowDNS HC biasa) dan
+> minta nameserver beda dari HC. Caranya: menu Features → **31) Install
+> SlowDNS 1FTunnel**. Satu listener UDP 53 saja yang bisa jalan, jadi ini
+> mode-switch: dnstt khusus 1FTunnel pegang UDP 53 publik (domain SSH
+> `ns1ft.<domain>`, domain Xray `x1ft.<domain>`), sementara SlowDNS HC
+> pindah ke loopback dan tetap jalan lewat delegasi (domain `slow.<domain>`
+> tidak berubah). Keypair dnstt dibuat fresh di VPS target. Kembali ke HC:
+> `bash fodder/slowdns-1ftunnel/setup-1ftunnel-slowdns.sh --back-to-hc`.
+> Binary dnstt-nya **tidak dibundel di repo** — lisensi NEXUS/1FORCR
+> terikat VPS terdaftar (38.17.125.126, berakhir 11 Des 2026), jadi
+> operator menyalin sendiri dari VPS NEXUS-nya dan installer memverifikasi
+> SHA-256 (`f23b4453…`) sebelum memasang. Jalur domain Xray wajib tes HP
+> dulu sebelum dianggap jalan; SSH + HC deterministik.
 
 ## Ringkas
 

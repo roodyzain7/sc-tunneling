@@ -107,6 +107,17 @@ readonly SLOWDNS_XRAY_PORT=10086
 readonly SLOWDNS_VMESS_PORT=10087
 readonly SLOWDNS_TROJAN_PORT=10088
 readonly SLOWDNS_MUX_XRAY_PORT=10089
+# SlowDNS 1FTunnel (dnstt khusus 1FTunnel, binary NEXUS/1FORCR — TIDAK
+# dibundel di repo karena lisensinya terikat VPS terdaftar; operator salin
+# sendiri dari VPS NEXUS-nya, lalu diverifikasi SHA-256 di installer).
+# Installer mode-switch: fodder/slowdns-1ftunnel/setup-1ftunnel-slowdns.sh
+# (Features 31). Satu listener UDP 53: dnstt pegang 53 publik, HC pindah
+# ke loopback 127.0.0.1:5301 dan didelegasikan. Domain: ns1ft.<domain>
+# (SSH), x1ft.<domain> (Xray), slow.<domain> (HC, tetap jalan).
+readonly DNSTT_1FT_SHA256="f23b4453a07c128f130e3a01ad01bf63b172897ffa72f9df9a951f930c331b24"
+readonly DNSTT_1FT_BIN="/root/slowdns-1ftunnel/dnstt-server"
+readonly DNSTT_1FT_DIR="/root/slowdns-1ftunnel"
+readonly DNSTT_1FT_INSTALLER_BASE="https://raw.githubusercontent.com/roodyzain7/sc-tunneling/main/fodder/slowdns-1ftunnel/setup-1ftunnel-slowdns.sh"
 readonly OVPN_DIR="/etc/openvpn/server"
 readonly OVPN_WS_DIR="/opt/ws-ovpn"
 
@@ -1419,6 +1430,29 @@ feat_install_slowdns() {
     # Menu install SlowDNS (Features 30).
     setup_slowdns || return 1
     slowdns_info
+}
+
+feat_install_slowdns_1ftunnel() {
+    # Menu install SlowDNS 1FTunnel (Features 31): mode-switch UDP 53 ke
+    # dnstt khusus 1FTunnel. Binary TIDAK diunduh dari repo (lisensi NEXUS
+    # terikat VPS terdaftar) — operator harus sudah menyalinnya sendiri
+    # dari VPS NEXUS ke $DNSTT_1FT_BIN; installer memverifikasi SHA-256.
+    local installer tmpdir
+    installer="$DNSTT_1FT_INSTALLER_BASE"
+    tmpdir=$(mktemp -d /tmp/slowdns-1ftunnel-XXXXXX) || { error "Gagal buat folder unduh."; return 1; }
+    if ! curl -fsSL --max-time 60 --retry 2 "$installer" -o "$tmpdir/setup-1ftunnel-slowdns.sh" 2>/dev/null; then
+        error "Gagal unduh installer 1FTunnel dari GitHub — cek internet/DNS."
+        rm -rf "$tmpdir"; return 1
+    fi
+    bash -n "$tmpdir/setup-1ftunnel-slowdns.sh" || { error "Installer 1FTunnel gagal cek sintaks."; rm -rf "$tmpdir"; return 1; }
+    echo "Binary dnstt 1FTunnel harus sudah ada di: $DNSTT_1FT_BIN"
+    echo "Belum ada? Salin dari VPS NEXUS (lisensi kamu):"
+    echo "  scp root@38.17.125.126:/usr/local/lib/sc-1forcr/dnstt-server $DNSTT_1FT_BIN"
+    echo
+    bash "$tmpdir/setup-1ftunnel-slowdns.sh" --binary "$DNSTT_1FT_BIN"
+    local rc=$?
+    rm -rf "$tmpdir"
+    return $rc
 }
 
 # Dropbear SSH di 109/143 (dipakai HTTP Custom + Running Service).
@@ -6371,6 +6405,7 @@ show_features_menu() {
     echo " 28.) Install OpenVPN WS-SSL"
     echo " 29.) Pilih Versi Dropbear (2019.78 / 2026.94)"
     echo " 30.) Install SlowDNS (DNS Tunnel)"
+    echo " 31.) Install SlowDNS 1FTunnel (dnstt khusus 1FTunnel)"
     echo "  x . EXIT"
     printf '%b\n' "${C_BLUE}------------------------------------------------------------${C_RESET}"
 }
@@ -6380,7 +6415,7 @@ submenu_features() {
         clear 2>/dev/null || true
         show_features_menu
         local pilih=""
-        read -r -p "Pilih dari opsi [1-30 atau x]: " pilih || return 0
+        read -r -p "Pilih dari opsi [1-31 atau x]: " pilih || return 0
         # Setiap aksi dibungkus "|| warn" supaya kegagalan kembali ke menu
         # Features, bukan keluar script (pola yang sama seperti menu_loop).
         case "$pilih" in
@@ -6414,6 +6449,7 @@ submenu_features() {
             28) feat_install_openvpn || warn "Install OpenVPN gagal." ;;
             29) feat_choose_dropbear_version || warn "Pilih Versi Dropbear gagal." ;;
             30) feat_install_slowdns || warn "Install SlowDNS gagal." ;;
+            31) feat_install_slowdns_1ftunnel || warn "Install SlowDNS 1FTunnel gagal." ;;
             x|X) exit 0 ;;
             *)  error "Pilihan tidak valid: ${pilih}" ;;
         esac
