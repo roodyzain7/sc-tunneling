@@ -1444,6 +1444,8 @@ slowdns_ssh_block() {
     echo "DNS Server : ${vps_ip:-$addr}"
     echo "Public Key : $pubkey"
     echo "Type       : NULL"
+    # 1FTunnel SSH: ns1ft (lewat sslh -> SSH 22), Type 1F.
+    slowdns_1ftunnel_block ssh
 }
 
 slowdns_1ftunnel_block() {
