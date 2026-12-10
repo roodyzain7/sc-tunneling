@@ -3,14 +3,20 @@
 #
 # Mengganti listener UDP 53 dari SlowDNS HC (binary `slowdns`) ke dnstt-server
 # khusus 1FTunnel (binary NEXUS/1FORCR, fork dnstt dengan app-lock +
-# domain terpisah SSH / Xray / HC). Satu listener UDP 53 saja yang bisa
+# domain terpisah 1FTunnel / HC). Satu listener UDP 53 saja yang bisa
 # jalan — jadi ini MODE SWITCH, bukan service paralel:
 #
 #   Mode 1FTunnel (script ini): dnstt-server pegang UDP 53 publik.
-#     - domain SSH : ns1ft.<domain>  -> upstream sslh 127.0.0.1:2222
-#       (SSH 22 / Xray SlowDNS-mux 10089 -> VLESS 10086, VMess 10087,
-#       Trojan 10088; sama seperti jalur HC sekarang)
-#     - domain Xray: x1ft.<domain>   -> rute Xray (lihat --xray-route)
+#     - SSH 1FTunnel: ns1ft.<domain> -> upstream sslh 127.0.0.1:2222
+#       -> SSH 22.
+#     - Xray 1FTunnel: x1ft.<domain> -> -xray-route langsung ke inbound
+#       WS (VLESS 10002, VMess 10001, Trojan 10003). 1FTunnel pakai WS
+#       port 80 untuk VLESS/VMess/Trojan SlowDNS (bukan TCP).
+#       TERBUKTI JALAN di sg1 10 Des 2026 (VLESS connect 16:39 WIB).
+#       Jangan arahkan -xray-route ke inbound TCP SlowDNS (10086/
+#       10087/10088) — flag itu memang buat WebSocket. Jangan juga
+#       lewat mux sslh (10089) untuk Xray — mux merusak header VLESS
+#       ("invalid request version").
 #     - domain HC   : slow.<domain>  -> didelegasikan dnstt ke binary HC
 #       yang dipindah ke loopback 127.0.0.1:5301, jadi akun HC tetap jalan.
 #   Mode HC (kembali): --back-to-hc — dnstt berhenti, binary HC kembali
@@ -32,12 +38,10 @@
 #       [--domain sg1.roodyzain.web.id] [--dry-run] [--back-to-hc]
 #   --dry-run hanya mencetak rencana + cek SHA, tanpa mengubah sistem.
 #
-# Catatan jujur: bentuk --xray-route bawaan di bawah adalah tebakan terbaik
-# dari flag `-xray-route PATH=HOST:PORT` di binary ini. Sebelum tes HP,
-# bandingkan dengan cara NEXUS sendiri memanggil dnstt di VPS 126
-# (ps / manager SlowDNS-nya) dan sesuaikan satu baris itu bila perlu.
-# SSH + HC lewat script ini deterministik; jalur VLESS/VMess/Trojan lewat
-# domain Xray wajib tes HP dulu sebelum dianggap jalan.
+# Catatan: desain ini sudah diperbaiki dari hasil live sg1 10 Des 2026 —
+# VLESS 1FTunnel connect 16:39 WIB (x1ft -> -xray-route -> vless-ws
+# 10002, link WS port 80). VMess/Trojan pakai jalur sama (x1ft ->
+# vmess-ws 10001 / trojan-ws 10003), belum dites HP.
 
 set -euo pipefail
 
@@ -51,7 +55,6 @@ STATE_FILE="/etc/vps-manager/state.json"
 
 BIN_SRC="/root/dnstt-server-1ftunnel"
 DOMAIN=""
-XRAY_ROUTE="/vless=127.0.0.1:10086,/vmess=127.0.0.1:10087,/trojan=127.0.0.1:10088"
 DRY_RUN=0
 BACK_TO_HC=0
 
@@ -62,14 +65,13 @@ run()   { if [[ "$DRY_RUN" == "1" ]]; then echo "  [dry-run] $*"; else eval "$*"
 
 usage() {
     sed -n '1,40p' "$0" | sed 's/^# \?//'
-    echo "Opsi: --binary PATH --domain DOMAIN --xray-route RUTE --dry-run --back-to-hc --help"
+    echo "Opsi: --binary PATH --domain DOMAIN --dry-run --back-to-hc --help"
 }
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --binary)      BIN_SRC="$2"; shift 2 ;;
         --domain)      DOMAIN="$2"; shift 2 ;;
-        --xray-route)  XRAY_ROUTE="$2"; shift 2 ;;
         --dry-run)     DRY_RUN=1; shift ;;
         --back-to-hc)  BACK_TO_HC=1; shift ;;
         --help|-h)     usage; exit 0 ;;
@@ -118,11 +120,10 @@ BIND_IP=$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i==
 [[ -n "$BIND_IP" ]] || BIND_IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 [[ -n "$BIND_IP" ]] || BIND_IP="0.0.0.0"
 info "Rencana (domain utama $DOMAIN):"
-info "  SSH domain : $SSH_DOMAIN  (NS $SSH_DOMAIN -> $DOMAIN)"
-info "  Xray domain: $XRAY_DOMAIN (NS $XRAY_DOMAIN -> $DOMAIN)"
+info "  1FTunnel SSH : $SSH_DOMAIN (NS $SSH_DOMAIN -> $DOMAIN)"
+info "  1FTunnel Xray: $XRAY_DOMAIN (NS $XRAY_DOMAIN -> $DOMAIN, -xray-route ke WS 10001/10002/10003)"
 info "  HC domain  : $HC_DOMAIN (didelegasikan ke HC loopback 127.0.0.1:$HC_LOOPBACK_PORT)"
-info "  dnstt listen UDP $BIND_IP:53 -> upstream sslh 127.0.0.1:2222"
-info "  xray-route : $XRAY_ROUTE"
+info "  dnstt listen UDP $BIND_IP:53 -> sslh 127.0.0.1:2222 (SSH) + xray-route (Xray WS)"
 
 if [[ "$DRY_RUN" == "1" ]]; then
     info "Dry-run selesai — tidak ada yang diubah. Jalankan tanpa --dry-run untuk memasang."
@@ -171,7 +172,7 @@ fi
 # --- 5. Service dnstt-1ftunnel di UDP 53 ------------------------------------
 DNSTT_ARGS="-udp $BIND_IP:53 -privkey-file $DNSTT_DIR/server.key"
 [[ -n "$HC_DOMAIN" ]] && DNSTT_ARGS="$DNSTT_ARGS -hc-domain $HC_DOMAIN -hc-upstream 127.0.0.1:$HC_LOOPBACK_PORT"
-DNSTT_ARGS="$DNSTT_ARGS -xray-domain $XRAY_DOMAIN -xray-route $XRAY_ROUTE"
+DNSTT_ARGS="$DNSTT_ARGS -xray-domain $XRAY_DOMAIN -xray-route /vless=127.0.0.1:10002,/vmess=127.0.0.1:10001,/trojan=127.0.0.1:10003"
 cat > /etc/systemd/system/slowdns-1ftunnel.service <<EOF
 [Unit]
 Description=SlowDNS 1FTunnel (dnstt khusus 1FTunnel, UDP 53)
@@ -197,17 +198,17 @@ ufw allow 53/udp 2>/dev/null || true
 # --- 6. Laporan --------------------------------------------------------------
 echo
 echo "=== SLOWDNS 1FTUNNEL AKTIF ==="
-echo "Nameserver (1FTunnel): $SSH_DOMAIN"
-echo "DNS Server           : ${DOMAIN} / IP VPS ini"
-echo "Public Key           : $PUBKEY"
-echo "Xray domain          : $XRAY_DOMAIN"
+echo "Nameserver SSH (1FTunnel) : $SSH_DOMAIN"
+echo "Nameserver Xray (1FTunnel): $XRAY_DOMAIN"
+echo "DNS Server                : ${DOMAIN} / IP VPS ini"
+echo "Public Key                : $PUBKEY"
 [[ -n "$HC_DOMAIN" ]] && echo "HC domain (tetap jalan): $HC_DOMAIN"
 echo
 echo "Record DNS yang WAJIB ada di penyedia domain (Cloudflare):"
 echo "  NS  ns1ft  -> $DOMAIN   (DNS Only)"
 echo "  NS  x1ft   -> $DOMAIN   (DNS Only)"
 echo
-echo "Klien 1FTunnel: Nameserver $SSH_DOMAIN, DNS Server = IP VPS,"
-echo "Public Key di atas, Type 1F. Akun SSH/VLESS/VMess/Trojan biasa."
+echo "Klien 1FTunnel: SSH pakai Nameserver $SSH_DOMAIN; VLESS/VMess/"
+echo "Trojan pakai Nameserver $XRAY_DOMAIN. DNS Server = IP VPS,"
+echo "Public Key di atas, Type 1F. Link 1FTunnel pakai WS port 80."
 echo "Kembali ke HC kapan saja: bash $0 --back-to-hc"
-echo "Catatan: jalur domain Xray ($XRAY_DOMAIN) wajib tes HP dulu."

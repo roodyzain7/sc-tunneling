@@ -113,7 +113,10 @@ readonly SLOWDNS_MUX_XRAY_PORT=10089
 # Installer mode-switch: fodder/slowdns-1ftunnel/setup-1ftunnel-slowdns.sh
 # (Features 31). Satu listener UDP 53: dnstt pegang 53 publik, HC pindah
 # ke loopback 127.0.0.1:5301 dan didelegasikan. Domain: ns1ft.<domain>
-# (SSH), x1ft.<domain> (Xray), slow.<domain> (HC, tetap jalan).
+# (SSH 1FTunnel) dan x1ft.<domain> (VLESS/VMess/Trojan 1FTunnel, lewat
+# -xray-route ke inbound WS 10001/10002/10003). TERBUKTI JALAN di sg1
+# 10 Des 2026 (VLESS connect 16:39 WIB). -xray-route ke inbound TCP
+# TIDAK jalan; mux sslh merusak header VLESS ("invalid request version").
 readonly DNSTT_1FT_SHA256="f23b4453a07c128f130e3a01ad01bf63b172897ffa72f9df9a951f930c331b24"
 readonly DNSTT_1FT_BIN="/root/slowdns-1ftunnel/dnstt-server"
 readonly DNSTT_1FT_DIR="/root/slowdns-1ftunnel"
@@ -1395,6 +1398,23 @@ slowdns_proto_block() {
         echo "TROJAN DNSTT"
         echo "dnstt://${cred_enc}@${addr}:53?protocol=trojan&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
     fi
+    # 1FTunnel: setting x1ft + link WS (port 80) siap-import. 1FTunnel
+    # pakai WS untuk VLESS/VMess/Trojan SlowDNS (bukan TCP).
+    slowdns_1ftunnel_block xray
+    if [[ -f "$DNSTT_1FT_DIR/server.pub" ]]; then
+        if [[ "$proto" == "vmess" ]]; then
+            local vmess_json_1ft
+            vmess_json_1ft=$(jq -n -c --arg ps "${name}-1ftunnel" --arg add "$addr" --arg id "$cred" \
+                '{v:"2", ps:$ps, add:$add, port:"80", id:$id, aid:"0", net:"ws", type:"none", host:$add, path:"/vmess", tls:""}')
+            echo
+            echo "LINK VMESS 1FTUNNEL (SlowDNS WS)"
+            echo "vmess://$(printf '%s' "$vmess_json_1ft" | base64 -w0)"
+        elif [[ "$proto" == "trojan" ]]; then
+            echo
+            echo "LINK TROJAN 1FTUNNEL (SlowDNS WS)"
+            echo "trojan://${cred}@${addr}:80?security=none&type=ws&host=${addr}&path=/trojan#${name}-1ftunnel"
+        fi
+    fi
 }
 
 slowdns_ssh_block() {
@@ -1424,6 +1444,34 @@ slowdns_ssh_block() {
     echo "DNS Server : ${vps_ip:-$addr}"
     echo "Public Key : $pubkey"
     echo "Type       : NULL"
+}
+
+slowdns_1ftunnel_block() {
+    # Blok SlowDNS 1FTunnel untuk hasil CEK AKUN: Nameserver + DNS Server
+    # + Public Key + Type 1F. SSH pakai ns1ft (lewat sslh -> port 22).
+    # VLESS/VMess/Trojan pakai x1ft (lewat -xray-route dnstt langsung ke
+    # inbound WS 10001/10002/10003 — mux merusak header VLESS:
+    # "invalid request version"). Diam bila 1FTunnel belum terpasang
+    # (tidak ada key) — hasil akun tetap bersih.
+    local kind="${1:-xray}"
+    local domain pubkey vps_ip base
+    [[ -f "$DNSTT_1FT_DIR/server.pub" ]] || return 0
+    pubkey=$(cat "$DNSTT_1FT_DIR/server.pub" 2>/dev/null)
+    [[ -z "$pubkey" ]] && return 0
+    base=$(state_get '.install.domain // ""' 2>/dev/null)
+    [[ -z "$base" ]] && return 0
+    if [[ "$kind" == "ssh" ]]; then
+        domain="ns1ft.$base"
+    else
+        domain="x1ft.$base"
+    fi
+    vps_ip=$(state_get '.install.ip // ""' 2>/dev/null)
+    echo
+    echo "SLOWDNS 1FTUNNEL"
+    echo "Nameserver : $domain"
+    echo "DNS Server : ${vps_ip:-$base}"
+    echo "Public Key : $pubkey"
+    echo "Type       : 1F"
 }
 
 feat_install_slowdns() {
@@ -4144,6 +4192,28 @@ show_vless_diamond() {
         echo " VLESS DNSTT"
         echo "$sep"
         echo "dnstt://${uuid}@${addr}:53?protocol=vless&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
+    fi
+    # SLOWDNS 1FTUNNEL (bila terpasang) — VLESS lewat x1ft (-xray-route
+    # ke inbound WS 10002), link WS port 80 siap-import.
+    if [[ -f "$DNSTT_1FT_DIR/server.pub" ]]; then
+        local pubkey1ft base1ft
+        pubkey1ft=$(cat "$DNSTT_1FT_DIR/server.pub" 2>/dev/null)
+        base1ft=$(state_get '.install.domain // ""' 2>/dev/null)
+        if [[ -n "$pubkey1ft" && -n "$base1ft" ]]; then
+            vps_ip=$(state_get '.install.ip // ""' 2>/dev/null)
+            echo "$sep"
+            echo " SLOWDNS 1FTUNNEL"
+            echo "$sep"
+            echo "Nameserver : x1ft.$base1ft"
+            echo "Public Key : $pubkey1ft"
+            echo "DNS Server : ${vps_ip:-$addr}"
+            echo "Port       : 53 (UDP)"
+            echo "Type       : 1F"
+            echo "$sep"
+            echo " VLESS 1FTUNNEL"
+            echo "$sep"
+            echo "vless://${uuid}@${addr}:80?encryption=none&security=none&type=ws&host=${addr}&path=/vless#${name}-1ftunnel"
+        fi
     fi
     echo "$sep"
     echo "Aktif Selama   : ${dur}"

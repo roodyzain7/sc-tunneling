@@ -23,16 +23,21 @@ web. Untuk administrasi server sendiri (legal), bukan backdoor.
 > aplikasi 1FTunnel, yang pakai dnstt khusus (bukan SlowDNS HC biasa) dan
 > minta nameserver beda dari HC. Caranya: menu Features → **31) Install
 > SlowDNS 1FTunnel**. Satu listener UDP 53 saja yang bisa jalan, jadi ini
-> mode-switch: dnstt khusus 1FTunnel pegang UDP 53 publik (domain SSH
-> `ns1ft.<domain>`, domain Xray `x1ft.<domain>`), sementara SlowDNS HC
-> pindah ke loopback dan tetap jalan lewat delegasi (domain `slow.<domain>`
-> tidak berubah). Keypair dnstt dibuat fresh di VPS target. Kembali ke HC:
+> mode-switch: dnstt khusus 1FTunnel pegang UDP 53 publik. SSH 1FTunnel
+> lewat `ns1ft.<domain>` ke sslh (port 22); VLESS/VMess/Trojan 1FTunnel
+> lewat `x1ft.<domain>` + `-xray-route` langsung ke inbound WS
+> (VLESS 10002, VMess 10001, Trojan 10003). 1FTunnel pakai **WS port 80**
+> untuk VLESS/VMess/Trojan SlowDNS (bukan TCP). SlowDNS HC pindah ke
+> loopback dan tetap jalan lewat delegasi (domain `slow.<domain>` tidak
+> berubah). Keypair dnstt dibuat fresh di VPS target. Kembali ke HC:
 > `bash fodder/slowdns-1ftunnel/setup-1ftunnel-slowdns.sh --back-to-hc`.
 > Binary dnstt-nya **tidak dibundel di repo** — lisensi NEXUS/1FORCR
 > terikat VPS terdaftar (38.17.125.126, berakhir 11 Des 2026), jadi
 > operator menyalin sendiri dari VPS NEXUS-nya dan installer memverifikasi
-> SHA-256 (`f23b4453…`) sebelum memasang. Jalur domain Xray wajib tes HP
-> dulu sebelum dianggap jalan; SSH + HC deterministik.
+> SHA-256 (`f23b4453…`) sebelum memasang. TERBUKTI JALAN di sg1 10 Des
+> 2026: VLESS 1FTunnel connect 16:39 WIB (log server `vless-ws`).
+> Jangan arahkan `-xray-route` ke inbound TCP SlowDNS dan jangan lewat
+> mux untuk Xray 1FTunnel — mux merusak header VLESS.
 
 ## Ringkas
 
