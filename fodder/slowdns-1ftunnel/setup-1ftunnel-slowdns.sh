@@ -169,6 +169,19 @@ else
     HC_DOMAIN=""
 fi
 
+# --- 4b. Buffer UDP besar (biar paket DNS tidak drop saat ramai) -----------
+# MTU dnstt sudah optimal (default 1232); yang kecil adalah buffer UDP
+# sistem (default 208KB). Naikkan ke 2MB, persisten lewat sysctl.d.
+cat > /etc/sysctl.d/99-roodyzain-slowdns.conf <<'EOF'
+# SlowDNS: buffer UDP besar supaya paket DNS tidak drop saat ramai.
+net.core.rmem_max = 2097152
+net.core.wmem_max = 2097152
+net.core.rmem_default = 262144
+net.core.wmem_default = 262144
+net.ipv4.udp_mem = 4096 16384 33554432
+EOF
+sysctl -p /etc/sysctl.d/99-roodyzain-slowdns.conf 2>/dev/null || true
+
 # --- 5. Service dnstt-1ftunnel di UDP 53 ------------------------------------
 DNSTT_ARGS="-udp $BIND_IP:53 -privkey-file $DNSTT_DIR/server.key"
 [[ -n "$HC_DOMAIN" ]] && DNSTT_ARGS="$DNSTT_ARGS -hc-domain $HC_DOMAIN -hc-upstream 127.0.0.1:$HC_LOOPBACK_PORT"
