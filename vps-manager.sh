@@ -2262,6 +2262,13 @@ BANNEREOF
         sed -i 's|^DROPBEAR_BANNER=.*|DROPBEAR_BANNER="/etc/dropbear/banner"|' /etc/default/dropbear
         systemctl restart dropbear 2>/dev/null || true
     fi
+    # Banner yang sama untuk OpenSSH — SSH lewat SlowDNS (sslh -> port 22)
+    # ikut tampilkan banner ROODYZAIN. Jangan timpa banner custom
+    # (/etc/ssh/banner.txt) bila sudah diset lewat menu Change Banner.
+    if [ -f /etc/ssh/sshd_config ] && ! grep -q '^Banner ' /etc/ssh/sshd_config 2>/dev/null; then
+        echo "Banner /etc/dropbear/banner" >> /etc/ssh/sshd_config
+        sshd -t 2>/dev/null && { systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true; }
+    fi
     mkdir -p /etc/vps-manager
     cat > /usr/bin/ws-stunnel <<'WSEOF'
 #!/usr/bin/env python3
