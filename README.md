@@ -14,7 +14,9 @@ web. Untuk administrasi server sendiri (legal), bukan backdoor.
 > dibundel di repo sebagai base64 (`fodder/slowdns/slowdns.b64.part00-01`,
 > SHA-256 `4a455c89…`). Fungsi `setup_slowdns` mengunduh kedua bagian dari
 > GitHub raw, merangkai, memverifikasi checksum, lalu memasang service
-> `slowdns` (UDP 53 → sslh 127.0.0.1:2222 → SSH 22 / VLESS TCP 10086).
+> `slowdns` (UDP 53 → sslh 127.0.0.1:2222 → SSH 22 / Xray SlowDNS-mux 10089
+> → VLESS TCP 10086, VMess TCP 10087, Trojan TCP 10088; mux mendeteksi
+> protokol otomatis).
 > Tidak lagi build dnstt-server dari source (diganti 9 Des 2026).
 
 ## Ringkas

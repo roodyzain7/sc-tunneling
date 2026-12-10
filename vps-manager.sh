@@ -94,7 +94,8 @@ readonly DROPBEAR_BIN_DIR="/usr/local/sbin"
 # SlowDNS (DNS Tunnel) — server standalone baru (khusus HTTP Custom).
 # Binary dibundel di repo sebagai base64 (fodder/slowdns/), diunduh +
 # diverifikasi SHA-256 saat install. Forward ke sslh 127.0.0.1:2222
-# (SSH 22 / VLESS TCP 10086) — VLESS ditambah lagi 9 Des 2026.
+# (SSH 22 / Xray SlowDNS-mux 10089) — VLESS ditambah 9 Des 2026,
+# VMess + Trojan ditambah 10 Des 2026 (mux dokodemo-door + sniffing).
 # Domain tunnel: slow.<domain>.
 readonly SLOWDNS_DIR="/root/slowdns"
 readonly SLOWDNS_BIN="/root/slowdns/slowdns"
@@ -103,6 +104,9 @@ readonly SLOWDNS_B64_BASE="https://raw.githubusercontent.com/roodyzain7/sc-tunne
 readonly SLOWDNS_UDP_PORT=53
 readonly SLOWDNS_MUX_PORT=2222
 readonly SLOWDNS_XRAY_PORT=10086
+readonly SLOWDNS_VMESS_PORT=10087
+readonly SLOWDNS_TROJAN_PORT=10088
+readonly SLOWDNS_MUX_XRAY_PORT=10089
 readonly OVPN_DIR="/etc/openvpn/server"
 readonly OVPN_WS_DIR="/opt/ws-ovpn"
 
@@ -598,6 +602,18 @@ build_xray_config() {
                settings: {clients: $vless, decryption: "none"},
                streamSettings: {network: "tcp"},
                tag: "vless-slowdns"},
+              {port: 10087, listen: "127.0.0.1", protocol: "vmess",
+               settings: {clients: $vmess},
+               streamSettings: {network: "tcp"},
+               tag: "vmess-slowdns"},
+              {port: 10088, listen: "127.0.0.1", protocol: "trojan",
+               settings: {clients: $trojan},
+               streamSettings: {network: "tcp"},
+               tag: "trojan-slowdns"},
+              {port: 10089, listen: "127.0.0.1", protocol: "dokodemo-door",
+               settings: {address: "127.0.0.1", port: 10086, network: "tcp"},
+               sniffing: {enabled: true, destOverride: ["http", "tls"], routeOnly: true},
+               tag: "slowdns-mux"},
               {port: 10085, listen: "127.0.0.1", protocol: "dokodemo-door",
                settings: {address: "127.0.0.1"},
                tag: "api"}
@@ -620,10 +636,19 @@ build_xray_config() {
           ),
           outbounds: [
             {protocol: "freedom", tag: "direct"},
-            {protocol: "blackhole", tag: "blocked"}
+            {protocol: "blackhole", tag: "blocked"},
+            {protocol: "freedom", tag: "slowdns-vless", settings: {redirect: "127.0.0.1:10086"}},
+            {protocol: "freedom", tag: "slowdns-vmess", settings: {redirect: "127.0.0.1:10087"}},
+            {protocol: "freedom", tag: "slowdns-trojan", settings: {redirect: "127.0.0.1:10088"}}
           ],
           routing: {
-            rules: [{type: "field", inboundTag: ["api"], outboundTag: "api"}]
+            rules: [
+              {type: "field", inboundTag: ["api"], outboundTag: "api"},
+              {type: "field", inboundTag: ["slowdns-mux"], protocol: ["vless"], outboundTag: "slowdns-vless"},
+              {type: "field", inboundTag: ["slowdns-mux"], protocol: ["vmess"], outboundTag: "slowdns-vmess"},
+              {type: "field", inboundTag: ["slowdns-mux"], protocol: ["trojan"], outboundTag: "slowdns-trojan"},
+              {type: "field", inboundTag: ["slowdns-mux"], outboundTag: "slowdns-vless"}
+            ]
           }
         }' > "$tmp_cfg" || { error "Gagal membangun config Xray (jq)."; return 1; }
 
@@ -1106,7 +1131,8 @@ install_reality() {
 # Binary dibundel di repo sebagai base64 (fodder/slowdns/), diunduh +
 # diverifikasi SHA-256 saat install. TIDAK memakai file dari zip SLOWDNSWIBU.
 # Alur: klien SlowDNS -> DNS query *.slow.<domain> (UDP 53, slowdns)
-# -> sslh 127.0.0.1:2222 -> SSH 127.0.0.1:22 atau Xray VLESS TCP 10086.
+# -> sslh 127.0.0.1:2222 -> SSH 127.0.0.1:22 atau Xray SlowDNS-mux 10089
+# (dokodemo-door + sniffing: VLESS 10086 / VMess 10087 / Trojan 10088).
 # Dukung TXT, NULL, ST, FT, RX, VX.
 # Syarat: user tambah record DNS (A ns-slow -> IP VPS, NS slow ->
 # ns-slow.<domain>) di penyedia domain — lihat slowdns_info().
@@ -1172,7 +1198,8 @@ slowdns_ensure_keys() {
 
 setup_sslh() {
     # sslh multiplexer di 127.0.0.1:2222: SSH -> 127.0.0.1:22,
-    # protokol lain -> Xray VLESS TCP 127.0.0.1:10086.
+    # protokol lain -> Xray SlowDNS-mux 127.0.0.1:10089 (dokodemo-door
+    # + sniffing: VLESS -> 10086, VMess -> 10087, Trojan -> 10088).
     # Matikan sslh lama dulu (bila ada) supaya port 2222 bebas.
     systemctl stop sslh 2>/dev/null || true
     pkill -x sslh 2>/dev/null || true
@@ -1185,7 +1212,7 @@ Description=SSLH protocol multiplexer (vps-manager, SlowDNS)
 After=network.target
 [Service]
 Type=simple
-ExecStart=/usr/sbin/sslh -f -p 127.0.0.1:$SLOWDNS_MUX_PORT --ssh=127.0.0.1:22 --anyprot=127.0.0.1:$SLOWDNS_XRAY_PORT
+ExecStart=/usr/sbin/sslh -f -p 127.0.0.1:$SLOWDNS_MUX_PORT --ssh=127.0.0.1:22 --anyprot=127.0.0.1:$SLOWDNS_MUX_XRAY_PORT
 Restart=always
 RestartSec=5
 [Install]
@@ -1207,8 +1234,9 @@ EOF
 
 setup_slowdns() {
     # Pasang SlowDNS standalone (binary baru): binary + kunci + service +
-    # sslh + inbound Xray VLESS TCP 10086. Domain tunnel: slow.<domain>.
-    # Forward: SlowDNS -> sslh 127.0.0.1:2222 -> SSH 22 / VLESS 10086.
+    # sslh + inbound Xray SlowDNS (VLESS 10086, VMess 10087, Trojan
+    # 10088, mux dokodemo-door 10089). Domain tunnel: slow.<domain>.
+    # Forward: SlowDNS -> sslh 127.0.0.1:2222 -> SSH 22 / mux 10089.
     local domain vps_ip
     domain=$(slowdns_domain)
     [[ -n "$domain" ]] || { error "Domain utama belum ada di state — install vps-manager dulu (mode Domain)."; return 1; }
@@ -1273,7 +1301,7 @@ EOF
     systemctl daemon-reload 2>/dev/null || true
     systemctl enable slowdns 2>/dev/null || true
     setup_sslh || return 1
-    # Rebuild config Xray (menambah inbound vless-slowdns 10086).
+    # Rebuild config Xray (menambah inbound SlowDNS: vless 10086, vmess 10087, trojan 10088, mux 10089).
     build_xray_config || return 1
     systemctl restart xray 2>/dev/null || systemctl start xray 2>/dev/null || true
     systemctl restart slowdns 2>/dev/null || systemctl start slowdns 2>/dev/null \
@@ -1308,25 +1336,54 @@ slowdns_info() {
     echo "  NS  slow     -> ns-slow.${domain#slow.}"
     echo ""
     echo "Klien: aplikasi SlowDNS / HTTP Custom (mode SlowDNS) dengan"
-    echo "Nameserver: $domain, Public Key di atas, akun SSH/VLESS biasa."
+    echo "Nameserver: $domain, Public Key di atas, akun SSH/VLESS/VMess/Trojan biasa."
     echo "Catatan: port UDP 53 harus terbuka di firewall VPS."
 }
 
-slowdns_client_block() {
-    # Blok SlowDNS untuk ditempel di hasil CEK AKUN (VMess/VLESS/Trojan):
-    # Nameserver + Public Key, supaya langsung bisa dipakai di klien
-    # SlowDNS tanpa buka menu 12 -> 30 lagi. Diam bila SlowDNS belum
-    # terpasang (tidak ada key/domain) — hasil akun tetap bersih.
-    local domain pubkey
+slowdns_proto_block() {
+    # $1=protocol (vmess|trojan) $2=uuid (vmess) atau password (trojan)
+    # $3=name $4=addr — Seksi "SLOWDNS / DNSTT" lengkap + link TCP
+    # SLOWDNS + link dnstt:// untuk VMess/Trojan, mengikuti format VLESS
+    # (show_vless_diamond): Nameserver, DNS Server, Public Key, Type
+    # NULL. Password Trojan di-URL-encode di link dnstt:// (bisa berisi
+    # karakter khusus); UUID VMess aman tanpa encode. Diam bila SlowDNS
+    # belum terpasang (tidak ada key/domain) — hasil akun tetap bersih.
+    local proto="${1:-}" cred="${2:-}" name="${3:-}" addr="${4:-}"
+    local domain pubkey vps_ip
+    [[ -z "$proto" || -z "$cred" || -z "$name" || -z "$addr" ]] && return 0
     domain=$(slowdns_domain)
     [[ -z "$domain" ]] && return 0
     [[ -f "$SLOWDNS_DIR/server.pub" ]] || return 0
     pubkey=$(cat "$SLOWDNS_DIR/server.pub" 2>/dev/null)
     [[ -z "$pubkey" ]] && return 0
+    vps_ip=$(state_get '.install.ip // ""' 2>/dev/null)
     echo
-    echo "SLOWDNS (DNS TUNNEL)"
+    echo "SLOWDNS / DNSTT"
     echo "Nameserver : $domain"
     echo "Public Key : $pubkey"
+    echo "DNS Server : ${vps_ip:-$addr}"
+    echo "Port       : 53 (UDP)"
+    echo "Type       : NULL"
+    if [[ "$proto" == "vmess" ]]; then
+        local vmess_json
+        vmess_json=$(jq -n -c --arg ps "${name}-slowdns" --arg add "$addr" --arg id "$cred" \
+            '{v:"2", ps:$ps, add:$add, port:"443", id:$id, aid:"0", net:"tcp", type:"none", host:"", path:"", tls:""}')
+        echo
+        echo "VMESS SLOWDNS"
+        echo "vmess://$(printf '%s' "$vmess_json" | base64 -w0)"
+        echo
+        echo "VMESS DNSTT"
+        echo "dnstt://${cred}@${addr}:53?protocol=vmess&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
+    elif [[ "$proto" == "trojan" ]]; then
+        local cred_enc
+        cred_enc=$(printf '%s' "$cred" | jq -sRr @uri)
+        echo
+        echo "TROJAN SLOWDNS"
+        echo "trojan://${cred}@${addr}:443?security=none&type=tcp#${name}-slowdns"
+        echo
+        echo "TROJAN DNSTT"
+        echo "dnstt://${cred_enc}@${addr}:53?protocol=trojan&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
+    fi
 }
 
 slowdns_ssh_block() {
@@ -4282,11 +4339,13 @@ show_link() {
         echo "LINK ${proto_label} GRPC"
         echo "$link_grpc"
     fi
-    # VMess/Trojan: cantumkan Nameserver + Public Key SlowDNS
+    # VMess/Trojan: seksi SlowDNS/DNSTT lengkap + link dnstt://
     # (bila terpasang) supaya akun langsung bisa dipakai mode SlowDNS.
     # (VLESS punya render ◇ sendiri — lihat show_vless_diamond.)
-    if [[ "$proto" == "vmess" || "$proto" == "trojan" ]]; then
-        slowdns_client_block
+    if [[ "$proto" == "vmess" ]]; then
+        slowdns_proto_block "vmess" "$uuid" "$name" "$addr"
+    elif [[ "$proto" == "trojan" ]]; then
+        slowdns_proto_block "trojan" "$pw" "$name" "$addr"
     fi
     echo "----------------------------------------"
 }
