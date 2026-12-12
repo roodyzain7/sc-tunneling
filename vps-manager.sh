@@ -3670,9 +3670,9 @@ create_trojan() {
     valid_days "$days" || { error "Hari tidak valid: $days"; return 1; }
     if [[ -z "$password" ]]; then
         if [[ -t 0 ]]; then
-        read -r -s -p "Password Trojan (kosongkan = acak kuat): " password; echo
+        read -r -s -p "Password Trojan (kosongkan = UUID): " password; echo
         fi
-        [[ -z "$password" ]] && password=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20)
+        [[ -z "$password" ]] && password=$(gen_uuid)
     fi
     if ((${#password} < 8)); then error "Password minimal 8 karakter."; return 1; fi
     local expiry acc
@@ -3752,7 +3752,8 @@ create_trial() {
     local password=""
     case "$proto" in
         ssh) password=$(random_password 12) ;;
-        trojan|ss) password=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20) ;;
+        trojan) password=$(gen_uuid) ;;
+        ss) password=$(openssl rand -base64 24 | tr -dc 'A-Za-z0-9' | head -c 20) ;;
     esac
     # Buat akun 1 hari via create_* (stdin /dev/null agar prompt opsional
     # seperti Limit IP tidak muncul — trial harus sekali jadi).
