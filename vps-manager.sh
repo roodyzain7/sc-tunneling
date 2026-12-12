@@ -1356,48 +1356,15 @@ slowdns_info() {
 
 slowdns_proto_block() {
     # $1=protocol (vmess|trojan) $2=uuid (vmess) atau password (trojan)
-    # $3=name $4=addr — Seksi "SLOWDNS / DNSTT" lengkap + link TCP
-    # SLOWDNS + link dnstt:// untuk VMess/Trojan, mengikuti format VLESS
-    # (show_vless_diamond): Nameserver, DNS Server, Public Key, Type
-    # NULL. Password Trojan di-URL-encode di link dnstt:// (bisa berisi
-    # karakter khusus); UUID VMess aman tanpa encode. Diam bila SlowDNS
-    # belum terpasang (tidak ada key/domain) — hasil akun tetap bersih.
+    # $3=name $4=addr — Seksi SlowDNS untuk VMess/Trojan: HANYA 1FTunnel
+    # (Type 1F) + link WS siap-import. HC (Type NULL) TIDAK ditampilkan
+    # (12 Des 2026): mux dokodemo-door 10089 tidak bisa membedakan
+    # VLESS/VMess/Trojan (sniffing Xray cuma kenal HTTP/TLS/QUIC/
+    # BitTorrent), jadi semua trafik HC jatuh ke VLESS dan VMess/Trojan
+    # lewat HC pasti gagal. HC hanya untuk VLESS/SSH. Diam bila
+    # 1FTunnel belum terpasang (tidak ada key) — hasil akun tetap bersih.
     local proto="${1:-}" cred="${2:-}" name="${3:-}" addr="${4:-}"
-    local domain pubkey vps_ip
     [[ -z "$proto" || -z "$cred" || -z "$name" || -z "$addr" ]] && return 0
-    domain=$(slowdns_domain)
-    [[ -z "$domain" ]] && return 0
-    [[ -f "$SLOWDNS_DIR/server.pub" ]] || return 0
-    pubkey=$(cat "$SLOWDNS_DIR/server.pub" 2>/dev/null)
-    [[ -z "$pubkey" ]] && return 0
-    vps_ip=$(state_get '.install.ip // ""' 2>/dev/null)
-    echo
-    echo "SLOWDNS / DNSTT"
-    echo "Nameserver : $domain"
-    echo "Public Key : $pubkey"
-    echo "DNS Server : ${vps_ip:-$addr}"
-    echo "Port       : 53 (UDP)"
-    echo "Type       : NULL"
-    if [[ "$proto" == "vmess" ]]; then
-        local vmess_json
-        vmess_json=$(jq -n -c --arg ps "${name}-slowdns" --arg add "$addr" --arg id "$cred" \
-            '{v:"2", ps:$ps, add:$add, port:"443", id:$id, aid:"0", net:"tcp", type:"none", host:"", path:"", tls:""}')
-        echo
-        echo "VMESS SLOWDNS"
-        echo "vmess://$(printf '%s' "$vmess_json" | base64 -w0)"
-        echo
-        echo "VMESS DNSTT"
-        echo "dnstt://${cred}@${addr}:53?protocol=vmess&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
-    elif [[ "$proto" == "trojan" ]]; then
-        local cred_enc
-        cred_enc=$(printf '%s' "$cred" | jq -sRr @uri)
-        echo
-        echo "TROJAN SLOWDNS"
-        echo "trojan://${cred}@${addr}:443?security=none&type=tcp#${name}-slowdns"
-        echo
-        echo "TROJAN DNSTT"
-        echo "dnstt://${cred_enc}@${addr}:53?protocol=trojan&domain=${domain}&dns=1.1.1.1%3A53&qtype=NULL&transport=udp&utls=none#${name}-DNSTT"
-    fi
     # 1FTunnel: setting x1ft + link WS (port 80) siap-import. 1FTunnel
     # pakai WS untuk VLESS/VMess/Trojan SlowDNS (bukan TCP).
     slowdns_1ftunnel_block xray
