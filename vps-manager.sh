@@ -1371,7 +1371,7 @@ slowdns_proto_block() {
     if [[ -f "$DNSTT_1FT_DIR/server.pub" ]]; then
         if [[ "$proto" == "vmess" ]]; then
             local vmess_json_1ft
-            vmess_json_1ft=$(jq -n -c --arg ps "${name}-1ftunnel" --arg add "$addr" --arg id "$cred" \
+            vmess_json_1ft=$(jq -n -c --arg ps "ROODYZAIN • GUNAKAN DENGAN BIJAK • ${name}-1ftunnel" --arg add "$addr" --arg id "$cred" \
                 '{v:"2", ps:$ps, add:$add, port:"80", id:$id, aid:"0", net:"ws", type:"none", host:$add, path:"/vmess", tls:""}')
             echo
             echo "LINK VMESS 1FTUNNEL (SlowDNS WS)"
@@ -1379,7 +1379,7 @@ slowdns_proto_block() {
         elif [[ "$proto" == "trojan" ]]; then
             echo
             echo "LINK TROJAN 1FTUNNEL (SlowDNS WS)"
-            echo "trojan://${cred}@${addr}:80?security=none&type=ws&host=${addr}&path=/trojan#${name}-1ftunnel"
+            echo "trojan://${cred}@${addr}:80?security=none&type=ws&host=${addr}&path=/trojan#ROODYZAIN%20%E2%80%A2%20GUNAKAN%20DENGAN%20BIJAK%20%E2%80%A2%20${name}-1ftunnel"
         fi
     fi
 }
@@ -4167,7 +4167,7 @@ show_vless_diamond() {
         echo "$sep"
         echo " VLESS SLOWDNS"
         echo "$sep"
-        echo "vless://${uuid}@${addr}:443?encryption=none&security=none&type=tcp#${name}-slowdns"
+        echo "vless://${uuid}@${addr}:443?encryption=none&security=none&type=tcp#ROODYZAIN%20%E2%80%A2%20GUNAKAN%20DENGAN%20BIJAK%20%E2%80%A2%20${name}-slowdns"
         echo "$sep"
         echo " VLESS DNSTT"
         echo "$sep"
@@ -4193,7 +4193,7 @@ show_vless_diamond() {
             echo "$sep"
             echo " VLESS 1FTUNNEL"
             echo "$sep"
-            echo "vless://${uuid}@${addr}:80?encryption=none&security=none&type=ws&host=${addr}&path=/vless#${name}-1ftunnel"
+            echo "vless://${uuid}@${addr}:80?encryption=none&security=none&type=ws&host=${addr}&path=/vless#ROODYZAIN%20%E2%80%A2%20GUNAKAN%20DENGAN%20BIJAK%20%E2%80%A2%20${name}-1ftunnel"
         fi
     fi
     echo "$sep"
