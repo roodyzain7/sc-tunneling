@@ -1407,6 +1407,7 @@ slowdns_ssh_block() {
     if [[ -n "$pass" ]]; then
         echo "SSH DNSTT  : ${addr}:53@${name}:${pass}"
     fi
+    echo "Banner     : ROODYZAIN • GUNAKAN DENGAN BIJAK"
     echo "Nameserver : $domain"
     echo "DNS Server : ${vps_ip:-$addr}"
     echo "Public Key : $pubkey"
@@ -1437,6 +1438,7 @@ slowdns_1ftunnel_block() {
     vps_ip=$(state_get '.install.ip // ""' 2>/dev/null)
     echo
     echo "SLOWDNS 1FTUNNEL"
+    echo "Banner     : ROODYZAIN • GUNAKAN DENGAN BIJAK"
     echo "Nameserver : $domain"
     echo "DNS Server : ${vps_ip:-$base}"
     echo "Public Key : $pubkey"
@@ -4156,7 +4158,8 @@ show_vless_diamond() {
         echo "$sep"
         echo " SLOWDNS / DNSTT"
         echo "$sep"
-        echo "Nameserver : $domain"
+        echo "Banner     : ROODYZAIN • GUNAKAN DENGAN BIJAK"
+    echo "Nameserver : $domain"
         echo "Public Key : $pubkey"
         echo "DNS Server : ${vps_ip:-$addr}"
         echo "Port       : 53 (UDP)"
@@ -4181,6 +4184,7 @@ show_vless_diamond() {
             echo "$sep"
             echo " SLOWDNS 1FTUNNEL"
             echo "$sep"
+            echo "Banner     : ROODYZAIN • GUNAKAN DENGAN BIJAK"
             echo "Nameserver : x1ft.$base1ft"
             echo "Public Key : $pubkey1ft"
             echo "DNS Server : ${vps_ip:-$addr}"
