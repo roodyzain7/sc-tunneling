@@ -1226,7 +1226,7 @@ Description=SSLH protocol multiplexer (vps-manager, SlowDNS)
 After=network.target
 [Service]
 Type=simple
-ExecStart=/usr/sbin/sslh -f -p 127.0.0.1:$SLOWDNS_MUX_PORT --ssh=127.0.0.1:22 --anyprot=127.0.0.1:$SLOWDNS_MUX_XRAY_PORT
+ExecStart=/usr/sbin/sslh -f -p 127.0.0.1:$SLOWDNS_MUX_PORT --ssh=127.0.0.1:22 --http=127.0.0.1:80 --anyprot=127.0.0.1:$SLOWDNS_MUX_XRAY_PORT
 Restart=always
 RestartSec=5
 [Install]
